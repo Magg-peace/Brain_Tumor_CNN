@@ -1,0 +1,6 @@
+{
+  "name": "NeuroScan MRI — Brain Tumor CNN Workbench",
+  "description": "Clinical research workbench for brain MRI tumor classification, Grad-CAM explainability, 2D U-Net segmentation, and 3D volumetric exploration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7faf9">
+  <meta name="description" content="NeuroVision AI, an academic workspace for brain MRI visualization, classification, and explainability.">
+  <title>NeuroVision AI | Brain MRI research workspace</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/mark.svg">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 0-5.3 1.9A3.5 3.5 0 0 0 3 13a3.8 3.8 0 0 0 3.5 4.8A3 3 0 0 0 12 17V6a3 3 0 0 0-3-3M15 5a3 3 0 0 1 5.3 1.9A3.5 3.5 0 0 1 21 13a3.8 3.8 0 0 1-3.5 4.8A3 3 0 0 1 12 17V6a3 3 0 0 1 3-3M5 12a4 4 0 0 0 4-3m10 3a4 4 0 0 1-4-3M8 16a2 2 0 0 1 1-2m7 2a2 2 0 0 0-1-2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M3 12h18"/><circle cx="12" cy="12" r="5"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zm9 9-9 5-9-5m18 4-9 5-9-5"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 21s8-4 8-10V6l-8-3-8 3v5c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v5h5M8 13h8m-8 4h5"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7l-6 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3m-7 12h10"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6a8 8 0 0 0-9-2v14a8 8 0 0 1 9 2 8 8 0 0 1 9-2V4a8 8 0 0 0-9 2zm0 0v14"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m5-13 5 5-5 5M9 12h11"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+</svg>
+<div id="landing">
+  <header class="topbar">
+    <div class="shell nav">
+      <a href="/" class="brand" aria-label="NeuroVision AI home"><span class="brand-mark"><svg><use href="#i-logo"/></svg></span><span>NeuroVision<span class="brand-ai"> AI</span></span></a>
+      <nav aria-label="Main navigation" class="nav-links"><a href="#workflow">Workflow</a><a href="#audiences">Who it's for</a></nav>
+      <div class="nav-actions"><button class="btn quiet" id="nav-signin" data-auth="login">Sign in</button><button class="btn primary nav-cta" data-auth="signup">Get started <svg><use href="#i-arrow"/></svg></button></div>
+    </div>
+  </header>
+  <main>
+    <section class="shell hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="dot"></span> Brain MRI research workspace</div>
+        <h1 id="hero-title">See the scan.<br>Understand <em>the AI.</em></h1>
+        <p>Explore brain MRI, review model predictions, and see where the model focused. One workspace for clinicians, researchers, and students.</p>
+        <div class="hero-actions"><button class="btn primary large" data-auth="login">Open workspace <svg><use href="#i-arrow"/></svg></button><a class="btn outline large" href="#workflow">Explore the workflow <svg><use href="#i-down"/></svg></a></div>
+        <div class="research-note"><svg><use href="#i-shield"/></svg> Academic research prototype</div>
+      </div>
+      <figure class="viewer-preview">
+        <div class="preview-toolbar"><div class="preview-title"><span class="viewer-icon"><svg><use href="#i-scan"/></svg></span><div><strong>MRI viewer</strong><small>Classifier explainability</small></div></div><span class="preview-badge"><span class="dot"></span> Notebook example</span></div>
+        <div class="scan-pair">
+          <div class="scan-pane"><span class="scan-label">Original MRI</span><img src="/static/img/mri-preview.webp" alt="Coronal MRI slice from the project notebook" width="385" height="385"><span class="orientation left">R</span><span class="orientation right">L</span></div>
+          <div class="scan-pane"><span class="scan-label activation"><span class="dot"></span> Grad-CAM overlay</span><img src="/static/img/mri-activation.webp" alt="The same MRI with model activation highlighted in teal" width="385" height="385"><span class="orientation left">R</span><span class="orientation right">L</span></div>
+        </div>
+        <figcaption class="preview-footer"><span><svg><use href="#i-layers"/></svg> Coronal view</span><span class="heat-key">Low <i></i> High</span></figcaption>
+      </figure>
+    </section>
+    <section class="workflow" id="workflow" aria-labelledby="workflow-title">
+      <div class="shell">
+        <div class="section-heading"><div><span class="kicker">Workflow</span><h2 id="workflow-title">From MRI to model insight</h2></div><p>Inspect the source image, review AI output, and return to saved results in your own workspace.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card"><span class="feature-icon mint"><svg><use href="#i-scan"/></svg></span><h3>Explore the scan</h3><p>Upload MRI volumes and image stacks. Navigate three planes, compare masks, and explore a rotatable 3D view.</p></article>
+          <article class="feature-card"><span class="feature-icon blue"><svg><use href="#i-cpu"/></svg></span><h3>Review predictions</h3><p>Inspect four class scores from the project’s fine-tuned MobileNetV2 when the trained checkpoint is connected.</p></article>
+          <article class="feature-card"><span class="feature-icon violet"><svg><use href="#i-activity"/></svg></span><h3>Interpret model focus</h3><p>Use Grad-CAM to explore the image regions that influenced a classifier score.</p></article>
+        </div>
+      </div>
+    </section>
+    <section id="audiences" class="shell audience-section">
+      <div class="section-heading"><div><span class="kicker">Workspace roles</span><h2>Start with the view you need</h2></div><p>Your role sets the dashboard’s starting point and how it explains results. Change it whenever your focus changes.</p></div>
+      <div id="audience-grid" class="audience-grid"></div>
+    </section>
+  </main>
+  <footer class="footer"><div class="shell"><a href="/" class="brand"><span class="brand-mark"><svg><use href="#i-logo"/></svg></span><span>NeuroVision<span class="brand-ai"> AI</span></span></a><small>Research and education use only.</small></div></footer>
+</div>
+<div id="workspace" hidden>
+  <div class="workspace-layout">
+    <aside class="sidebar" id="workspace-sidebar"></aside>
+    <div class="workspace-body">
+      <header class="dashboard-header" id="workspace-header"></header>
+      <main class="dashboard-content" id="workspace-content"></main>
+      <main class="imaging-host" id="imaging-host" hidden aria-label="Advanced MRI workspace"></main>
+    </div>
+  </div>
+</div>
+<dialog id="auth-dialog" class="modal" aria-labelledby="auth-title">
+  <button class="icon-btn modal-close" type="button" aria-label="Close dialog" data-close="auth-dialog"><svg><use href="#i-close"/></svg></button>
+  <div class="modal-content" id="auth-content"></div>
+</dialog>
+<dialog id="role-dialog" class="modal role-modal" aria-labelledby="role-title">
+  <button class="icon-btn modal-close" type="button" aria-label="Close dialog" data-close="role-dialog"><svg><use href="#i-close"/></svg></button>
+  <div class="modal-content">
+    <h2 id="role-title">Choose your workspace role</h2><p>The dashboard will highlight the tools and explanations for this role.</p>
+    <div id="role-options" class="role-grid"></div><p id="role-error" class="form-error" role="alert" hidden></p>
+  </div>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

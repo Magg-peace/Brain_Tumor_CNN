@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+instance/
+models/
+*.sqlite3*
+.runtime/

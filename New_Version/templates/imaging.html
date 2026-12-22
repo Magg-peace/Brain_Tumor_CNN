@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8fbfa">
+  <meta name="workspace-role" content="{{ role }}">
+  <title>NeuroVision AI | Advanced MRI workspace</title>
+  <link rel="icon" href="/static/img/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/imaging/reference.css">
+  <link rel="stylesheet" href="/static/imaging/integration.css">
+  <script type="module" src="/static/imaging/start.js"></script>
+</head>
+<body{% if embedded %} class="embedded-imaging"{% endif %}>
+  {% if not embedded %}
+  <nav class="site-return" aria-label="NeuroVision navigation">
+    <a class="site-brand" href="/"><img src="/static/img/mark.svg" width="30" height="30" alt="">NeuroVision AI</a>
+    <a href="/workspace">Account dashboard</a>
+  </nav>
+  {% endif %}
+  <div id="root"><section class="page" id="imaging-loading" role="status"><p>Loading MRI workspace?</p></section></div>
+  <noscript>Enable JavaScript to open the MRI viewer.</noscript>
+</body>
+</html>

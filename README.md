@@ -23,17 +23,17 @@ Rather than focusing exclusively on classification accuracy, the project also co
 
 ## 2. Problem Statement
 
-Manual interpretation of brain MRI scans requires medical expertise and can be challenging when different tumor categories have overlapping visual characteristics. Deep-learning models offer an opportunity to investigate automated image classification, but their performance must be assessed alongside data reliability, interpretability and segmentation quality.
+Interpreting brain MRI scans requires medical expertise and can be challenging when different tumor types share similar visual features. Deep learning models offer a promising approach to automated image classification. However, their performance must be evaluated in terms of data reliability, model interpretability and segmentation accuracy.
 
-This project addresses the problem through comparative CNN-based classification, visual explanation using Grad-CAM and tumor segmentation experiments using U-Net.
+This project addresses these challenges by comparing CNN-based classification models, generating visual explanations using Grad-CAM and performing tumor segmentation experiments using U-Net.
 
 ### Intended Users and Relevance
 
 - **Students and researchers:** To explore deep learning techniques for medical image classification and segmentation.
-- **Medical imaging research community:** To examine the potential of explainable AI in MRI analysis.
-- **Developers:** To understand the integration of CNN models, visual explanations and segmentation workflows.
+- **Medical imaging researchers:** To study the application of explainable AI in brain MRI analysis.
+- **Developers:** To understand how CNN models, visual explanations and segmentation techniques are integrated into a single application.
 
-The system is a research-oriented decision-support exploration, not a clinically validated diagnostic tool.
+The system is designed for research and educational purposes and has not been clinically validated for medical diagnosis.
 
 ---
 

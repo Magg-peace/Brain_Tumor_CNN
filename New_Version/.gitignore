@@ -4,3 +4,4 @@ instance/
 models/
 *.sqlite3*
 .runtime/
+.env

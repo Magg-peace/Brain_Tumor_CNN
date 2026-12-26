@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import secrets
 import smtplib
-import sqlite3
 import time
 from email.message import EmailMessage
 from functools import wraps
@@ -21,6 +20,9 @@ from flask import Flask, Response, g, jsonify, redirect, render_template, reques
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from inference import classify, read_slice
+from store import AccountExists, load_env, open_store
+
+load_env(ROOT / ".env")
 
 DATA = Path(os.environ.get("NEUROVISION_DATA", ROOT / "instance")).resolve()
 CHECKPOINT = Path(os.environ.get("NEUROVISION_MODEL", ROOT / "models" / "mobilenetv2_finetuned_best.keras"))
@@ -40,47 +42,27 @@ app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
 
 
 def database():
-    if "db" not in g:
-        g.db = sqlite3.connect(DATA / "neurovision.sqlite3", timeout=10)
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys = ON")
-    return g.db
+    if "store" not in g:
+        g.store = open_store(DATA)
+    return g.store
 
 
 @app.teardown_appcontext
 def close_database(_error):
-    connection = g.pop("db", None)
+    connection = g.pop("store", None)
     if connection is not None:
         connection.close()
 
 
 with app.app_context():
-    database().executescript("""
-        PRAGMA journal_mode = WAL;
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
-            password TEXT NOT NULL, role TEXT NOT NULL, created INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS sessions (
-            token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-            expires INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS login_events (
-            id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id),
-            origin TEXT NOT NULL, event TEXT NOT NULL, created INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS login_origin ON login_events(origin, created);
-        CREATE INDEX IF NOT EXISTS login_user ON login_events(user_id, created);
-        CREATE TABLE IF NOT EXISTS password_resets (
-            token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-            expires INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS studies (
-            id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-            title TEXT NOT NULL, source TEXT NOT NULL, result TEXT NOT NULL, created INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS studies_user ON studies(user_id, id);
-    """)
+    try:
+        database().prepare()
+    except Exception:
+        app.logger.exception(
+            "Account storage is not ready. For Supabase, run supabase/schema.sql in the SQL editor."
+        )
+    finally:
+        close_database(None)
 
 
 def digest(value):
@@ -114,18 +96,11 @@ def identity(user):
 
 
 def record(event, user_id=None):
-    database().execute(
-        "INSERT INTO login_events (user_id, origin, event, created) VALUES (?, ?, ?, ?)",
-        (user_id, digest(request.remote_addr or ""), event, now()),
-    )
+    database().record_event(user_id, digest(request.remote_addr or ""), event, now())
 
 
 def limited(events, maximum, window=900):
-    marks = ",".join("?" for _ in events)
-    count = database().execute(
-        f"SELECT COUNT(*) FROM login_events WHERE origin = ? AND created > ? AND event IN ({marks})",
-        (digest(request.remote_addr or ""), now() - window, *events),
-    ).fetchone()[0]
+    count = database().count_events(digest(request.remote_addr or ""), now() - window, events)
     return count >= maximum
 
 
@@ -134,11 +109,7 @@ def session_hash():
 
 
 def current_user():
-    return database().execute(
-        "SELECT users.* FROM users JOIN sessions ON sessions.user_id = users.id "
-        "WHERE sessions.token = ? AND sessions.expires > ?",
-        (session_hash(), now()),
-    ).fetchone()
+    return database().user_for_session(session_hash(), now())
 
 
 def authenticated(view):
@@ -154,10 +125,8 @@ def authenticated(view):
 def start_session(user):
     token = secrets.token_urlsafe(32)
     db = database()
-    db.execute("DELETE FROM sessions WHERE expires <= ? OR token = ?", (now(), session_hash()))
-    db.execute(
-        "INSERT INTO sessions VALUES (?, ?, ?)", (digest(token), user["id"], now() + SESSION_SECONDS)
-    )
+    db.delete_sessions(now(), session_hash())
+    db.insert_session(digest(token), user["id"], now() + SESSION_SECONDS)
     record("Signed in", user["id"])
     db.commit()
     response = jsonify(user=identity(user))
@@ -237,13 +206,9 @@ def signup():
     record("Signup attempt")
     db.commit()
     try:
-        cursor = db.execute(
-            "INSERT INTO users (name, email, password, role, created) VALUES (?, ?, ?, ?, ?)",
-            (name, email, generate_password_hash(password), role, now()),
-        )
-    except sqlite3.IntegrityError:
+        user = db.insert_user(name, email, generate_password_hash(password), role, now())
+    except AccountExists:
         return error("An account already exists for this email. Sign in or reset your password.", 409)
-    user = db.execute("SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)).fetchone()
     record("Account created", user["id"])
     return start_session(user)
 
@@ -255,7 +220,7 @@ def login():
     password = field(data, "password")
     if limited(("Sign-in failed",), 12):
         return error("Too many attempts. Try again in 15 minutes.", 429)
-    user = database().execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    user = database().user_by_email(email)
     if not 1 <= len(password) <= 128 or not user or not check_password_hash(user["password"], password):
         record("Sign-in failed")
         database().commit()
@@ -266,7 +231,7 @@ def login():
 @app.post("/api/logout")
 @authenticated
 def logout():
-    database().execute("DELETE FROM sessions WHERE token = ?", (session_hash(),))
+    database().delete_session(session_hash())
     record("Signed out", g.user["id"])
     database().commit()
     response = jsonify(ok=True)
@@ -280,7 +245,7 @@ def change_role():
     role = field(fields(), "role")
     if role not in ROLES:
         return error("Choose a workspace role.")
-    database().execute("UPDATE users SET role = ? WHERE id = ?", (role, g.user["id"]))
+    database().update_role(g.user["id"], role)
     database().commit()
     return jsonify(user={**identity(g.user), "role": role})
 
@@ -313,17 +278,17 @@ def forgot():
         return error("Too many requests. Try again in 15 minutes.", 429)
     db = database()
     record("Reset requested")
-    user = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+    user = db.user_by_email(email)
     token = secrets.token_urlsafe(32) if user else None
     if user:
-        db.execute("DELETE FROM password_resets WHERE expires <= ? OR user_id = ?", (now(), user["id"]))
-        db.execute("INSERT INTO password_resets VALUES (?, ?, ?)", (digest(token), user["id"], now() + RESET_SECONDS))
+        db.clear_resets(user["id"], now())
+        db.insert_reset(digest(token), user["id"], now() + RESET_SECONDS)
     db.commit()
     if token:
         try:
             send_reset(email, token)
         except (OSError, KeyError, ValueError, smtplib.SMTPException):
-            db.execute("DELETE FROM password_resets WHERE token = ?", (digest(token),))
+            db.delete_reset(digest(token))
             db.commit()
             app.logger.exception("Reset delivery failed")
     return jsonify(localDelivery=not bool(os.environ.get("SMTP_HOST")))
@@ -337,44 +302,36 @@ def reset():
     if not 8 <= len(password) <= 128:
         return error("Use a password between 8 and 128 characters.")
     db = database()
-    with db:
-        account = db.execute(
-            "DELETE FROM password_resets WHERE token = ? AND expires > ? RETURNING user_id",
-            (digest(token), now()),
-        ).fetchone()
-        if account is None:
-            return error("This reset link has expired or has already been used.")
-        user_id = account["user_id"]
-        db.execute("UPDATE users SET password = ? WHERE id = ?", (generate_password_hash(password), user_id))
-        db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-        record("Password reset", user_id)
+    user_id = db.consume_reset(digest(token), now())
+    if user_id is None:
+        db.rollback()
+        return error("This reset link has expired or has already been used.")
+    db.update_password(user_id, generate_password_hash(password))
+    db.delete_user_sessions(user_id)
+    record("Password reset", user_id)
+    db.commit()
     response = jsonify(ok=True)
     response.delete_cookie("nv_session", httponly=True, samesite="Lax", secure=SECURE_COOKIE)
     return response
 
 
 def study_data(row):
-    return {**dict(row), "result": json.loads(row["result"])}
+    result = row["result"]
+    if isinstance(result, str):
+        result = json.loads(result)
+    return {**dict(row), "result": result}
 
 
 @app.get("/api/studies")
 @authenticated
 def studies():
-    results = database().execute(
-        "SELECT id, title, source, result, created FROM studies WHERE user_id = ? ORDER BY id DESC",
-        (g.user["id"],),
-    ).fetchall()
-    return jsonify(studies=[study_data(row) for row in results])
+    return jsonify(studies=database().list_studies(g.user["id"]))
 
 
 @app.get("/api/activity")
 @authenticated
 def activity():
-    rows = database().execute(
-        "SELECT event, created FROM login_events WHERE user_id = ? ORDER BY id DESC LIMIT 50",
-        (g.user["id"],),
-    ).fetchall()
-    return jsonify(events=[dict(row) for row in rows])
+    return jsonify(events=database().list_activity(g.user["id"]))
 
 
 @app.post("/api/studies")
@@ -403,13 +360,9 @@ def create_study():
 
 def save_study(title, source, result):
     db = database()
-    created = now()
-    cursor = db.execute(
-        "INSERT INTO studies (user_id, title, source, result, created) VALUES (?, ?, ?, ?, ?)",
-        (g.user["id"], title, source, json.dumps(result), created),
-    )
+    saved = db.insert_study(g.user["id"], title, source, result, now())
     db.commit()
-    return {"id": cursor.lastrowid, "title": title, "source": source, "result": result, "created": created}
+    return saved
 
 
 @app.get("/imaging/")
@@ -494,10 +447,7 @@ def save_imaging_sample():
 @app.get("/api/studies/<int:study_id>/report")
 @authenticated
 def report(study_id):
-    row = database().execute(
-        "SELECT id, title, source, result, created FROM studies WHERE id = ? AND user_id = ?",
-        (study_id, g.user["id"]),
-    ).fetchone()
+    row = database().get_study(study_id, g.user["id"])
     if row is None:
         return error("Study not found.", 404)
     return Response(

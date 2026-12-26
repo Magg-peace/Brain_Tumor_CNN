@@ -38,7 +38,7 @@ Set `NEUROVISION_MODEL` to override the primary checkpoint location. Comparison 
 
 ## Accounts and stored results
 
-SQLite creates `instance/neurovision.sqlite3` and stores accounts, password hashes, sessions, sign-in activity, and each user’s result summaries. Completed model runs save automatically. Synthetic examples can be saved with **Save sample result** and are marked as simulated. Base64 overlays, original files, filenames, and DICOM metadata stay out of the database. Live previews remain with the open imaging tab.
+Accounts, password hashes, sessions, sign-in activity, and each user’s result summaries are stored in Supabase when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set in `.env`. Otherwise SQLite creates `instance/neurovision.sqlite3`. Run `supabase/schema.sql` once in the Supabase SQL editor before the first cloud sign-in. Passwords are stored as hashes. Completed model runs save automatically. Synthetic examples can be saved with **Save sample result** and are marked as simulated. Base64 overlays, original files, filenames, and DICOM metadata stay out of the database. Live previews remain with the open imaging tab.
 
 In local mode **Forgot password** sends a one-time link to the newest message in `instance/outbox/`. Links expire after 30 minutes. For SMTP delivery configure `SMTP_HOST`, `SMTP_PORT` (STARTTLS, default 587), `SMTP_FROM`, and optional `SMTP_USER` and `SMTP_PASSWORD`. Set `NEUROVISION_URL` when the canonical URL differs from the local app address.
 

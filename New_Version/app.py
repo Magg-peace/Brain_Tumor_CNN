@@ -393,7 +393,7 @@ def imaging_health():
 @app.post("/api/imaging/analyze")
 @authenticated
 def analyze_imaging():
-    from imaging import MAX_VOXELS, analyze, plane_shape, read_volume, recorded_result, volume_metadata
+    from imaging import MAX_VOXELS, analyze, plane_shape, read_volume, recorded_result, sanitize_image_name, volume_metadata
 
     request.max_content_length = MAX_VOXELS + 1_500_000
     if importlib.util.find_spec("tensorflow") is None:
@@ -403,6 +403,8 @@ def analyze_imaging():
         if not isinstance(meta, dict):
             raise ValueError("Missing study information.")
         dims, modality, index, plane, orientation = volume_metadata(meta)
+        image_name = sanitize_image_name(meta.get("name"))
+        has_reference = bool(meta.get("has_reference"))
         width, height, depth = dims
         if not request.files.get("slice"):
             raise ValueError("Choose a slice to analyze.")
@@ -415,8 +417,11 @@ def analyze_imaging():
     classifiers, masks, cam, notes = analyze(pixels, flair, dims, modality, index, CHECKPOINT, app.logger, plane)
     if not classifiers and not masks:
         return error(next(iter(notes), "No trained model completed this analysis."), 503)
-    result = recorded_result(classifiers, masks, dims, modality, index, plane)
-    saved = save_study("Uploaded MRI study", "live", result)
+    result = recorded_result(
+        classifiers, masks, dims, modality, index, plane,
+        image_name=image_name, has_reference=has_reference, gradcam_available=(cam is not None),
+    )
+    saved = save_study(image_name or "Uploaded MRI study", "live", result)
     return jsonify(
         classification={"models": classifiers} if classifiers else None,
         segmentation=masks, gradcam_b64=cam, cam_slice=index, cam_plane=plane, notes=notes, study=saved,
@@ -438,10 +443,17 @@ def save_imaging_sample():
     if abs(sum(scores) - 1) > .001:
         return error("Expected normalized simulated scores.")
     peak = max(scores)
-    result = {"model": "Synthetic demonstration", "label": LABELS[scores.index(peak)] + " (simulated)",
-              "score": peak, "scores": dict(zip(LABELS, scores))}
     label = LABELS[CLASS_KEYS.index(sample)]
-    return jsonify(study=save_study(f"Synthetic MRI: {label}", "demo", result)), 201
+    sample_title = f"Synthetic MRI: {label}"
+    result = {
+        "image_name": sample_title,
+        "model": "Synthetic demonstration",
+        "label": LABELS[scores.index(peak)] + " (simulated)",
+        "score": peak,
+        "scores": dict(zip(LABELS, scores)),
+        "reference_mask_provided": True,
+    }
+    return jsonify(study=save_study(sample_title, "demo", result)), 201
 
 
 @app.get("/api/studies/<int:study_id>/report")

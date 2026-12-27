@@ -42,6 +42,31 @@ def _result(value):
     return value
 
 
+def _study_columns(title, result):
+    data = _result(result) or {}
+    agreement = data.get("agreement") or {}
+    input_info = data.get("input") or {}
+    score = data.get("score")
+    return {
+        "image_name": data.get("image_name") or title,
+        "predicted_tumor": data.get("label"),
+        "confidence": round(float(score) * 100, 1) if isinstance(score, (int, float)) else None,
+        "modality": input_info.get("modality"),
+        "agreement_dice": agreement.get("dice"),
+        "agreement_iou": agreement.get("iou"),
+    }
+
+
+STUDY_EXTRA_COLUMNS = (
+    ("image_name", "TEXT"),
+    ("predicted_tumor", "TEXT"),
+    ("confidence", "REAL"),
+    ("modality", "TEXT"),
+    ("agreement_dice", "REAL"),
+    ("agreement_iou", "REAL"),
+)
+
+
 class SqliteStore:
     def __init__(self, path):
         self.conn = sqlite3.connect(path, timeout=10)
@@ -71,10 +96,17 @@ class SqliteStore:
             );
             CREATE TABLE IF NOT EXISTS studies (
                 id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-                title TEXT NOT NULL, source TEXT NOT NULL, result TEXT NOT NULL, created INTEGER NOT NULL
+                title TEXT NOT NULL, source TEXT NOT NULL,
+                image_name TEXT, predicted_tumor TEXT, confidence REAL,
+                modality TEXT, agreement_dice REAL, agreement_iou REAL,
+                result TEXT NOT NULL, created INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS studies_user ON studies(user_id, id);
         """)
+        existing = {row[1] for row in self.conn.execute("PRAGMA table_info(studies)")}
+        for name, col_type in STUDY_EXTRA_COLUMNS:
+            if name not in existing:
+                self.conn.execute(f"ALTER TABLE studies ADD COLUMN {name} {col_type}")
         self.conn.commit()
 
     def close(self):
@@ -163,13 +195,21 @@ class SqliteStore:
         self.conn.execute("DELETE FROM password_resets WHERE token = ?", (token,))
 
     def insert_study(self, user_id, title, source, result, created):
+        cols = _study_columns(title, result)
         cursor = self.conn.execute(
-            "INSERT INTO studies (user_id, title, source, result, created) VALUES (?, ?, ?, ?, ?)",
-            (user_id, title, source, json.dumps(result), created),
+            "INSERT INTO studies (user_id, title, source, image_name, predicted_tumor, confidence, "
+            "modality, agreement_dice, agreement_iou, result, created) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                user_id, title, source,
+                cols["image_name"], cols["predicted_tumor"], cols["confidence"],
+                cols["modality"], cols["agreement_dice"], cols["agreement_iou"],
+                json.dumps(result), created,
+            ),
         )
         return {
             "id": cursor.lastrowid, "title": title, "source": source,
-            "result": result, "created": created,
+            **cols, "result": result, "created": created,
         }
 
     def list_studies(self, user_id):
@@ -353,14 +393,26 @@ class SupabaseStore:
         self._request("DELETE", "password_resets", f"token=eq.{_quoted(token)}")
 
     def insert_study(self, user_id, title, source, result, created):
-        rows, _ = self._request(
-            "POST", "studies",
-            body={
-                "user_id": user_id, "title": title, "source": source,
-                "result": result, "created": created,
-            },
-            prefer="return=representation",
-        )
+        base = {
+            "user_id": user_id, "title": title, "source": source,
+            "result": result, "created": created,
+        }
+        cols = _study_columns(title, result)
+        try:
+            rows, _ = self._request(
+                "POST", "studies",
+                body={**base, **cols},
+                prefer="return=representation",
+            )
+        except StoreError as exc:
+            if getattr(exc, "code", None) in {"PGRST204", "42703"}:
+                rows, _ = self._request(
+                    "POST", "studies",
+                    body=base,
+                    prefer="return=representation",
+                )
+            else:
+                raise
         row = rows[0]
         row["result"] = _result(row["result"])
         return {key: row[key] for key in ("id", "title", "source", "result", "created")}

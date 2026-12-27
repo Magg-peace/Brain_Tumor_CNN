@@ -180,6 +180,24 @@ function ActiveSegmentation({study, analysis}) {
     ...(showError ? [["error", "Error map"]] : [])];
   const knownVolume = study.dims[2] > 1 && (study.source === "demo" || !!study.affine);
   const format = (value) => Number.isFinite(value) ? value.toFixed(3) : "—";
+  const agreement = lo.useMemo(() => study.gt ? null : computeInterModelAgreement(models), [study.gt, models]);
+  const isAgreementModel = (model) => !study.gt && !!model && (
+    model.metric_type === "inter_model_agreement" ||
+    model.metric_type === "prototype_inter_model_overlap" ||
+    (!Number.isFinite(model.dice) && agreement && !agreement.empty && (model.id === "baseline" || model.id === "experimental"))
+  );
+  const metricValues = (model) => {
+    if (!model) return {dice: null, iou: null, agreement: false, empty: false};
+    if (study.gt) return {dice: model.dice, iou: model.iou, agreement: false, empty: false};
+    if (model.metric_type === "inter_model_agreement" || model.metric_type === "prototype_inter_model_overlap") {
+      return {dice: model.dice, iou: model.iou, agreement: Number.isFinite(model.dice) && Number.isFinite(model.iou), empty: false};
+    }
+    if (agreement && (model.id === "baseline" || model.id === "experimental")) {
+      return {dice: agreement.dice, iou: agreement.iou, agreement: !agreement.empty, empty: agreement.empty};
+    }
+    return {dice: null, iou: null, agreement: false, empty: false};
+  };
+  const showingAgreement = !study.gt && models.some((model) => isAgreementModel(model) && Number.isFinite(metricValues(model).dice));
   const csv = () => dc(new Blob([[
     `${plane}_slice,mask_voxels,reference_voxels,dice`,
     ...Array.from({length: count}, (_, index) =>
@@ -191,14 +209,26 @@ function ActiveSegmentation({study, analysis}) {
     $.jsx("div", {className: "study-models mt", children: ["baseline", "experimental"].map((id) => {
       const model = models.find((item) => item.id === id);
       const name = id === "baseline" ? "Baseline U-Net" : "Experimental U-Net (BCE + Dice)";
+      const metrics = metricValues(model);
+      const summary = !model
+        ? "No model mask on this study."
+        : metrics.agreement
+          ? `Agreement · Dice ${format(metrics.dice)} · IoU ${format(metrics.iou)} (vs. other U-Net)`
+          : metrics.empty
+            ? "Both masks empty · overlap undefined"
+            : study.gt
+              ? `Dice ${format(metrics.dice)} · IoU ${format(metrics.iou)}`
+              : "No reference mask · Dice — · IoU —";
       return $.jsxs("button", {type: "button", className: "role-card",
         "aria-pressed": selected?.id === id, disabled: !model, onClick: () => setSource(id),
         children: [
           $.jsx("strong", {children: name}),
           $.jsx("span", {className: "chip", children: model ? model.kind === "simulated" ? "Simulated" : "Trained" : "Weights unavailable"}),
-          $.jsx("small", {children: model ? `Dice ${format(model.dice)} · IoU ${format(model.iou)}` : "No model mask on this study."}),
+          $.jsx("small", {children: summary}),
         ]}, id);
     })}),
+    showingAgreement && $.jsx("p", {className: "study-hint", style: {marginTop: 8}, children:
+      "No reference mask supplied. Agreement Dice and IoU compare Baseline U-Net vs. Experimental U-Net masks with each other — not ground-truth accuracy."}),
     $.jsxs(Ga, {title: "Segmentation viewer", className: "mt", children: [
       $.jsxs("div", {className: "study-view-bar", children: [
         $.jsx(PlaneChoices, {study, value: plane, onChange: (next) => {
@@ -235,14 +265,28 @@ function ActiveSegmentation({study, analysis}) {
       ]}),
       $.jsxs(Ga, {title: "Metrics and exports", children: [
         models.length > 0 ? $.jsxs("table", {className: "t", children: [
-          $.jsx("thead", {children: $.jsx("tr", {children: ["Model", "Dice", "IoU", "Precision", "Recall", "Volume"].map(label =>
+          $.jsx("thead", {children: $.jsx("tr", {children: [
+            "Model",
+            showingAgreement ? "Dice (agree.)" : "Dice",
+            showingAgreement ? "IoU (agree.)" : "IoU",
+            "Precision",
+            "Recall",
+            "Volume",
+          ].map(label =>
             $.jsx("th", {children: label}, label))})}),
-          $.jsx("tbody", {children: models.map((model) => $.jsxs("tr", {children: [
-            $.jsx("td", {children: model.name}),
-            ...["dice", "iou", "precision", "recall"].map(key => $.jsx("td", {children: format(model[key])}, key)),
-            $.jsx("td", {children: knownVolume && Number.isFinite(model.volumeMl) ? `${model.volumeMl.toFixed(1)} mL` : "—"}),
-          ]}, model.id))}),
+          $.jsx("tbody", {children: models.map((model) => {
+            const metrics = metricValues(model);
+            return $.jsxs("tr", {children: [
+              $.jsx("td", {children: model.name}),
+              $.jsx("td", {children: format(metrics.dice)}, "dice"),
+              $.jsx("td", {children: format(metrics.iou)}, "iou"),
+              $.jsx("td", {children: study.gt ? format(model.precision) : "—"}, "precision"),
+              $.jsx("td", {children: study.gt ? format(model.recall) : "—"}, "recall"),
+              $.jsx("td", {children: knownVolume && Number.isFinite(model.volumeMl) ? `${model.volumeMl.toFixed(1)} mL` : "—"}),
+            ]}, model.id);
+          })}),
         ]}) : $.jsx("p", {children: "A trained mask and matching annotation are required for overlap metrics."}),
+        showingAgreement && $.jsx("p", {className: "study-hint", children: "Agreement compares the two U-Net masks with each other; upload a matching mask/seg file for ground-truth metrics."}),
         !knownVolume && $.jsx("p", {className: "study-hint", children: "Physical volume requires a calibrated volume scan."}),
         $.jsxs("div", {className: "row mt", children: [
           $.jsx("button", {className: "btn btn-sm", onClick: () => dc(fc(mask,study.dims,study.spacing,true,study.affine),

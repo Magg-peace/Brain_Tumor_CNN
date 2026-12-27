@@ -314,27 +314,57 @@ function overview(role) {
 function studyTable(rows) {
   if (!rows.length) return '<p class="empty">Your saved results will appear here after you run an analysis.</p>';
   return `<div class="table-scroll"><table class="study-table">
-    <thead><tr><th>Study</th><th>Source</th><th>Top result</th><th>Saved</th><th>Export</th></tr></thead>
-    <tbody>${rows.map((item) => `<tr>
-      <td><button class="text-btn" data-study="${item.id}">${studyCode(item.id)}</button><br>${html(item.title)}</td>
+    <thead><tr><th>Study</th><th>Source</th><th>Top result</th><th>Input</th><th>Saved</th><th>Export</th></tr></thead>
+    <tbody>${rows.map((item) => {
+      const score = Number.isFinite(item.result?.score) ? ` (${percent(item.result.score)})` : "";
+      const input = item.result?.input;
+      const inputLabel = input
+        ? `${input.modality} · ${input.plane} ${input.slice}/${input.slice_count}`
+        : "—";
+      const displayName = item.result?.image_name || item.title;
+      return `<tr>
+      <td><button class="text-btn" data-study="${item.id}">${studyCode(item.id)}</button><br>${html(displayName)}</td>
       <td><span class="tag ${item.source === "demo" ? "demo" : ""}">${item.source === "demo" ? "Simulated" : "Model output"}</span></td>
-      <td>${html(item.result.label)}</td><td>${prettyDate(item.created)}</td>
+      <td>${html(item.result.label)}${html(score)}</td>
+      <td>${html(inputLabel)}</td>
+      <td>${prettyDate(item.created)}</td>
       <td><a class="text-btn" href="/api/studies/${item.id}/report" download>JSON</a></td>
-    </tr>`).join("")}</tbody></table></div>`;
+    </tr>`;
+    }).join("")}</tbody></table></div>`;
 }
 
 function resultPanel(study) {
   if (!study) return "";
-  const scores = Object.entries(study.result.scores).sort(([, a], [, b]) => b - a);
+  const result = study.result || {};
+  const scores = Object.entries(result.scores || {}).sort(([, a], [, b]) => b - a);
   const note = study.source === "demo"
     ? "Simulated class scores for the synthetic study."
     : "Model scores for this slice. The uploaded scan is discarded after inference.";
-  return `<section class="panel"><span class="kicker">${studyCode(study.id)} · ${html(study.result.model)}</span>
-    <h2>${html(study.result.label)} · ${percent(study.result.score)}</h2><p>${note}</p>
-    <ul class="score-list">${scores.map(([label, score]) => `
-      <li><span>${html(label)}</span><meter min="0" max="1" value="${score}" aria-label="${html(label)}"></meter><span>${percent(score)}</span></li>`).join("")}</ul>
-    ${study.result.classifiers?.length > 1 ? `<details class="classifier-details"><summary>Classifier comparison</summary><ul class="activity-list">${study.result.classifiers.map((model) =>
-      `<li><strong>${html(model.name)}</strong><span>${html(({glioma:"Glioma",meningioma:"Meningioma",notumor:"No tumour",pituitary:"Pituitary"})[model.pred])} ? ${percent(Math.max(...model.probs))}</span></li>`).join("")}</ul></details>` : ""}
+  const scoreHeading = Number.isFinite(result.score) ? ` · ${percent(result.score)}` : "";
+  const imageName = result.image_name || study.title;
+  const input = result.input;
+  const segEntries = Object.entries(result.segmentation || {});
+  const details = [
+    ["Image", imageName],
+    input ? ["Dimensions", `${input.dimensions.join(" × ")} voxels`] : null,
+    input ? ["Modality / slice", `${input.modality} · ${input.plane} slice ${input.slice} of ${input.slice_count}`] : null,
+    result.reference_mask_provided !== undefined ? ["Reference mask", result.reference_mask_provided ? "Provided" : "Not provided"] : null,
+    result.gradcam_available !== undefined ? ["Grad-CAM", result.gradcam_available ? "Generated" : "Unavailable"] : null,
+    result.agreement?.dice != null ? ["Inter-model agreement", `Dice ${result.agreement.dice.toFixed(3)} · IoU ${result.agreement.iou.toFixed(3)} (no reference mask)`] : null,
+  ].filter(Boolean);
+  return `<section class="panel"><span class="kicker">${studyCode(study.id)} · ${html(result.model)}</span>
+    <h2>${html(result.label)}${html(scoreHeading)}</h2><p>${note}</p>
+    <ul class="activity-list">${details.map(([label, value]) => `<li><strong>${html(label)}</strong><span>${html(value)}</span></li>`).join("")}</ul>
+    ${scores.length ? `<ul class="score-list">${scores.map(([label, score]) => `
+      <li><span>${html(label)}</span><meter min="0" max="1" value="${score}" aria-label="${html(label)}"></meter><span>${percent(score)}</span></li>`).join("")}</ul>` : ""}
+    ${result.classifiers?.length > 1 ? `<details class="classifier-details"><summary>Classifier comparison</summary><ul class="activity-list">${result.classifiers.map((model) =>
+      `<li><strong>${html(model.name)}</strong><span>${html(({glioma:"Glioma",meningioma:"Meningioma",notumor:"No tumour",pituitary:"Pituitary"})[model.pred])} · ${percent(Math.max(...model.probs))}</span></li>`).join("")}</ul></details>` : ""}
+    ${segEntries.length ? `<details class="classifier-details"><summary>Segmentation models</summary><ul class="activity-list">${segEntries.map(([, seg]) => {
+      const overlap = seg.dice != null && seg.iou != null
+        ? ` · ${seg.metric_type === "inter_model_agreement" ? "agreement " : ""}Dice ${seg.dice.toFixed(3)}, IoU ${seg.iou.toFixed(3)}`
+        : "";
+      return `<li><strong>${html(seg.model)}${seg.loss ? ` (${html(seg.loss)})` : ""}</strong><span>${html(seg.positive_voxels)} voxels${html(overlap)}</span></li>`;
+    }).join("")}</ul></details>` : ""}
     <div class="section-actions"><a class="btn outline" href="/api/studies/${study.id}/report" download>Export result ${icon("external")}</a></div></section>`;
 }
 

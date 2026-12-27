@@ -77,8 +77,25 @@ function tT({study, analysis, clsModelId, segModelId, modality, options = {}}) {
   if (options.segmentation !== false) {
     heading("Segmentation and reference");
     text(segmenter ? `${maskLabel}: ${segmenter.name}` : "Trained tumour segmentation unavailable for this study.");
-    if (study.gt) text(simulated ? "The synthetic volume includes a generated reference mask." : "The uploaded reference mask is an annotation supplied with the scan.");
-    if (segmenter?.dice != null) text(`Overlap with the reference: Dice ${segmenter.dice.toFixed(3)}, IoU ${segmenter.iou.toFixed(3)}.`);
+    if (study.gt) {
+      text(simulated ? "The synthetic volume includes a generated reference mask." : "The uploaded reference mask is an annotation supplied with the scan.");
+      if (segmenter?.dice != null && Number.isFinite(segmenter.iou)) {
+        text(`Overlap with the reference: Dice ${segmenter.dice.toFixed(3)}, IoU ${segmenter.iou.toFixed(3)}.`);
+      }
+    } else if (segmenter) {
+      const hasBackendAgreement = (segmenter.metric_type === "inter_model_agreement" || segmenter.metric_type === "prototype_inter_model_overlap")
+        && Number.isFinite(segmenter.dice) && Number.isFinite(segmenter.iou);
+      const agreement = hasBackendAgreement
+        ? {empty: false, dice: segmenter.dice, iou: segmenter.iou}
+        : computeInterModelAgreement(segmenters);
+      if (agreement && !agreement.empty) {
+        text(`Inter-model agreement (no reference mask): Dice ${agreement.dice.toFixed(3)}, IoU ${agreement.iou.toFixed(3)} (Baseline vs. Experimental U-Net).`);
+      } else if (agreement?.empty) {
+        text("No reference mask supplied. Both U-Net masks are empty on this input; inter-model overlap is undefined.");
+      } else {
+        text("No reference mask supplied. Ground-truth Dice and IoU require a matching mask/seg file.");
+      }
+    }
   }
   if (options.models !== false && hasCam) {
     heading("Grad-CAM");

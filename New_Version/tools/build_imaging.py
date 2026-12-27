@@ -420,7 +420,7 @@ def build(path):
     source = source.replace('analyzedSlice:t.camSlice==null?null:t.camSlice+1,analyzedModality',
                             'analyzedSlice:t.camSlice==null?null:t.camSlice+1,analyzedPlane:t.camPlane||null,analyzedModality')
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    imports = 'import {workspaceRequest, preferredModality, centerSlice, uploadInference, activationReference, describePlane, displaySlice} from "./bridge.js";\nimport {getRoleGuide} from "../role-guides.js";\nimport {niftiAffine, alignNifti, sameGrid, orderDicom, referenceRanges} from "./geometry.js";\n'
+    imports = 'import {workspaceRequest, preferredModality, centerSlice, uploadInference, activationReference, computeInterModelAgreement, describePlane, displaySlice} from "./bridge.js";\nimport {getRoleGuide} from "../role-guides.js";\nimport {niftiAffine, alignNifti, sameGrid, orderDicom, referenceRanges} from "./geometry.js";\n'
     (OUTPUT / "reference.js").write_text("// Integrated from the supplied NeuroVision HTML.\n" + imports + source, encoding="utf-8")
     (OUTPUT / "reference.css").write_text(unwrap(html, "style"), encoding="utf-8")
 

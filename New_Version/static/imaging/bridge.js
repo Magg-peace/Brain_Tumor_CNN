@@ -59,10 +59,23 @@ export async function uploadInference(study, environment, modality, index, plane
   const slice = displaySlice(study.dims, study.modalities[modality], plane, index);
   if (!slice.some((value) => value > 0)) throw new Error("Choose a slice with image signal.");
   const body = new FormData();
-  body.append("study", JSON.stringify({dims: study.dims, modality, slice: index, plane, pixel_order: "display"}));
+  body.append("study", JSON.stringify({
+    dims: study.dims,
+    modality,
+    slice: index,
+    plane,
+    pixel_order: "display",
+    name: typeof study.name === "string" ? study.name : "",
+    has_reference: !!study.gt,
+  }));
   body.append("slice", new Blob([slice]), "slice.bin");
-  if (environment.segmenters.length && study.modalities.FLAIR) {
-    body.append("flair", new Blob([study.modalities.FLAIR]), "flair.bin");
+  if (environment.segmenters.length) {
+    const flairFallback = study.modalities.FLAIR
+      || study.modalities.T1gd
+      || study.modalities.T1
+      || study.modalities.T2
+      || Object.values(study.modalities)[0];
+    if (flairFallback) body.append("flair", new Blob([flairFallback]), "flair.bin");
   }
   const result = await workspaceRequest("/api/imaging/analyze", body);
   const models = result.classification?.models ?? [];
@@ -71,7 +84,10 @@ export async function uploadInference(study, environment, modality, index, plane
       ...model, kind: "live", conf: Math.max(...model.probs),
     }))},
     segmentation: Object.fromEntries(Object.entries(result.segmentation).map(([id, model]) => [
-      id, {id, name: model.name, loss: model.loss, kind: "live", mask: decode(model.mask_b64)},
+      id, {id, name: model.name, loss: model.loss, kind: "approximation", mask: decode(model.mask_b64),
+        positive_voxels: model.positive_voxels,
+        dice: model.dice ?? null, iou: model.iou ?? null,
+        metric_type: model.metric_type || null}
     ])),
     cam: result.gradcam_b64 ? decode(result.gradcam_b64) : null,
     index: result.cam_slice,
@@ -92,4 +108,24 @@ export function activationReference(heatmap, reference) {
     if (reference[index]) inside += value;
   }
   return total ? inside / total : null;
+}
+
+export function computeInterModelAgreement(models) {
+  const left = models.find((item) => item.id === "baseline" && item.kind !== "unavailable");
+  const right = models.find((item) => item.id === "experimental" && item.kind !== "unavailable");
+  if (!left?.mask || !right?.mask || left.mask.length !== right.mask.length) return null;
+  let intersection = 0;
+  let leftCount = 0;
+  let rightCount = 0;
+  for (let index = 0; index < left.mask.length; index++) {
+    const a = left.mask[index] > 0;
+    const b = right.mask[index] > 0;
+    if (a) leftCount++;
+    if (b) rightCount++;
+    if (a && b) intersection++;
+  }
+  const denominator = leftCount + rightCount;
+  if (!denominator) return {empty: true, dice: null, iou: null};
+  const union = denominator - intersection;
+  return {empty: false, dice: (2 * intersection) / denominator, iou: intersection / union};
 }

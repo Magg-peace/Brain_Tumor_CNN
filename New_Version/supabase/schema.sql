@@ -39,6 +39,12 @@ create table if not exists public.studies (
     user_id bigint not null references public.users (id) on delete cascade,
     title text not null,
     source text not null,
+    image_name text,
+    predicted_tumor text,
+    confidence double precision,
+    modality text,
+    agreement_dice double precision,
+    agreement_iou double precision,
     result jsonb not null,
     created bigint not null
 );

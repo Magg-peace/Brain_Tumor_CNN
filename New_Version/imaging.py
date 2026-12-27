@@ -6,6 +6,7 @@ The model server receives a display-oriented grayscale slice or volume.
 import base64
 from functools import lru_cache
 import math
+import re
 from threading import Lock
 
 import numpy as np
@@ -119,7 +120,13 @@ def predict_mask(volume, model):
         if not image.any():
             continue
         pixels = Image.fromarray(np.flipud(image)).resize((512, 512), Image.Resampling.BILINEAR)
-        model_input = np.asarray(pixels, dtype=np.float32)[None, ..., None] / 255
+        array = np.asarray(pixels, dtype=np.float32)
+        low, high = np.percentile(array, (1, 99))
+        if high > low:
+            array = np.clip((array - low) / (high - low), 0.0, 1.0)
+        else:
+            array = np.zeros_like(array)
+        model_input = array[None, ..., None]
         scores = model(model_input, training=False)[0, ..., 0].numpy()
         if not np.isfinite(scores).all():
             raise RuntimeError("U-Net returned invalid scores.")
@@ -157,6 +164,7 @@ def analyze(pixels, flair, dims, modality, index, checkpoint, logger, plane="axi
             except Exception:
                 logger.exception("MRI classifier failed: %s", key)
                 notes.append(f"{name} could not complete inference.")
+        raw_masks = {}
         if flair is not None:
             for key, (name, loss, filename) in SEGMENTERS.items():
                 path = checkpoint.parent / filename
@@ -164,8 +172,11 @@ def analyze(pixels, flair, dims, modality, index, checkpoint, logger, plane="axi
                     continue
                 try:
                     pixels = predict_mask(flair, load_segmenter(path.resolve()))
+                    raw_masks[key] = pixels
                     masks[key] = {"name": name, "loss": loss, "mask_b64": payload(pixels),
-                                  "positive_voxels": int(np.count_nonzero(pixels))}
+                                  "positive_voxels": int(np.count_nonzero(pixels)),
+                                  "status": "approximation", "dice": None, "iou": None,
+                                  "metric_type": None}
                 except Exception:
                     logger.exception("MRI segmenter failed: %s", key)
                     notes.append(f"{name} could not complete inference.")
@@ -176,18 +187,73 @@ def analyze(pixels, flair, dims, modality, index, checkpoint, logger, plane="axi
         notes.append(f"Classifiers analyzed {plane} slice {index + 1} of {slice_count} ({modality}).")
         if depth > 1:
             notes.append("The 2D scores describe the selected slice. Volume formats are rescaled for display before inference.")
+    if {"baseline", "experimental"}.issubset(raw_masks):
+        left = raw_masks["baseline"]
+        right = raw_masks["experimental"]
+        if left.size and left.shape == right.shape:
+            a = left > 0
+            b = right > 0
+            intersection = int(np.count_nonzero(a & b))
+            union = int(np.count_nonzero(a | b))
+            denominator = int(np.count_nonzero(a)) + int(np.count_nonzero(b))
+            if denominator > 0:
+                dice = 2.0 * intersection / denominator
+                iou = intersection / union
+                for key in ("baseline", "experimental"):
+                    masks[key]["dice"] = round(float(dice), 3)
+                    masks[key]["iou"] = round(float(iou), 3)
+                    masks[key]["metric_type"] = "inter_model_agreement"
+                notes.append("No reference mask supplied. Dice and IoU measure inter-model agreement between Baseline and Experimental U-Net masks, not ground-truth accuracy.")
+            else:
+                notes.append("Both U-Net masks are empty on this input; inter-model overlap is undefined.")
     return results, masks, payload(cam) if cam is not None else None, notes
 
 
-def recorded_result(models, masks, dims, modality, index, plane="axial"):
+def sanitize_image_name(value):
+    if not isinstance(value, str):
+        return None
+    name = value.replace("\\", "/").rsplit("/", 1)[-1]
+    name = re.sub(r"[\x00-\x1f\x7f]+", "", name).strip()
+    name = re.sub(r"\s+", " ", name)
+    return name[:120] or None
+
+
+def recorded_result(
+    models, masks, dims, modality, index, plane="axial",
+    image_name=None, has_reference=False, gradcam_available=False,
+):
+    segmentation = {
+        key: {
+            "model": value["name"],
+            "loss": value.get("loss"),
+            "positive_voxels": value["positive_voxels"],
+            "dice": value.get("dice"),
+            "iou": value.get("iou"),
+            "metric_type": value.get("metric_type"),
+        }
+        for key, value in masks.items()
+    }
+    agreement = None
+    for value in masks.values():
+        if value.get("metric_type") == "inter_model_agreement" and value.get("dice") is not None:
+            agreement = {
+                "dice": value["dice"],
+                "iou": value["iou"],
+                "metric_type": "inter_model_agreement",
+                "models": sorted(masks.keys()),
+            }
+            break
     result = {
+        "image_name": image_name,
         "model": models[0]["name"] if models else "U-Net segmentation",
         "label": LABELS[CLASS_KEYS.index(models[0]["pred"])] if models else "Segmentation completed",
         "score": max(models[0]["probs"]) if models else None,
         "scores": dict(zip(LABELS, models[0]["probs"])) if models else {},
         "classifiers": models,
-        "segmentation": {key: {"model": value["name"], "positive_voxels": value["positive_voxels"]}
-                         for key, value in masks.items()},
+        "segmentation": segmentation,
+        "agreement": agreement,
+        "reference_mask_provided": bool(has_reference),
+        "gradcam_available": bool(gradcam_available),
         "input": {
             "dimensions": dims, "modality": modality, "plane": plane, "slice": index + 1,
             "slice_count": dims[::-1][PLANE_AXES[plane]],

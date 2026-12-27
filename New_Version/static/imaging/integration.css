@@ -119,3 +119,20 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .cam-range{display:grid;grid-template-columns:75px minmax(0,1fr) auto;align-items:center;gap:4px;font-size:13px}
 .cam-range input{width:100%}
 @media(max-width:620px){.study-models{grid-template-columns:1fr}.analysis-page .t{font-size:11px}}
+
+/* Bright, readable study-overview grading. */
+.embedded-imaging .hero{
+  background:radial-gradient(700px 360px at 85% 40%,rgba(34,211,238,.18),transparent 65%),linear-gradient(135deg,#edf7f5 0%,#dbeaf2 100%)!important;
+  border:1px solid #b7cfd4!important;
+  box-shadow:0 16px 40px rgba(27,72,90,.10)!important;
+}
+.embedded-imaging .hero h1{color:#18364a!important;-webkit-text-fill-color:#18364a!important}
+.embedded-imaging .hero p,.embedded-imaging .hero .study-selector{color:#4a6570!important}
+.embedded-imaging .hero .chip.cyan{color:#087d70!important;background:#dff3ef!important;border-color:#9bd1c7!important}
+.embedded-imaging .hero-canvas{
+  background:radial-gradient(circle at 50% 43%,#eaf4f5 0 20%,#cbdde2 21% 46%,#9eb8c0 47% 52%,#eef7f7 53% 100%)!important;
+}
+.embedded-imaging .hero-canvas canvas{
+  opacity:1!important;
+  background:transparent!important;
+}

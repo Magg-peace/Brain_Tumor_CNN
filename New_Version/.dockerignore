@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+__pycache__/
+*.py[cod]
+.venv/
+.runtime/
+instance/
+*.sqlite3*
+tools/
+supabase/
+migrate_sqlite_to_supabase.py
+_extract_3d*
+HF_README.md
+README.md

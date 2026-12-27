@@ -154,6 +154,8 @@ def headers(response):
     )
     if request.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    if request.path.startswith("/static/imaging/") or request.path == "/static/app.js":
+        response.headers["Cache-Control"] = "no-cache"
     if request.path == "/imaging/":
         frame_ancestors = "'self'" if request.args.get("embed") == "1" else "'none'"
         response.headers["Content-Security-Policy"] = (

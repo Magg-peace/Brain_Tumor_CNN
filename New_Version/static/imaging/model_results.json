@@ -104,5 +104,22 @@
         }
       }
     }
+  },
+  "segmentation": {
+    "baseline": {
+      "name": "Baseline U-Net",
+      "loss": "Dice loss",
+      "weights": "best_unet.weights.h5",
+      "dice": null,
+      "iou": null
+    },
+    "experimental": {
+      "name": "Experimental U-Net (BCE + Dice)",
+      "loss": "BCE + Dice",
+      "weights": "experimental_unet_dice_bce.weights.h5",
+      "dice": null,
+      "iou": null
+    },
+    "note": "Live uploaded studies show inter-model agreement, not ground-truth Dice or IoU accuracy."
   }
 }

@@ -224,15 +224,11 @@ def recorded_result(
 ):
     segmentation = {
         key: {
-            "model": value["name"],
-            "loss": value.get("loss"),
-            "positive_voxels": value["positive_voxels"],
-            "dice": value.get("dice"),
-            "iou": value.get("iou"),
+            "model": value["name"], "positive_voxels": value["positive_voxels"],
+            "status": value.get("status", "approximation"),
+            "dice": value.get("dice"), "iou": value.get("iou"),
             "metric_type": value.get("metric_type"),
-        }
-        for key, value in masks.items()
-    }
+        } for key, value in masks.items()},
     agreement = None
     for value in masks.values():
         if value.get("metric_type") == "inter_model_agreement" and value.get("dice") is not None:

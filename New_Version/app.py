@@ -470,5 +470,31 @@ def report(study_id):
     )
 
 
+@app.get("/static/imaging/reference.js")
+def imaging_reference_bundle():
+    path = ROOT / "static" / "imaging" / "reference.js"
+    text = path.read_text(encoding="utf-8")
+    replacements = {
+        "n?.segmentation.gtAvailable?(0,$.jsx)(": "Array.isArray(n?.segmentation?.models)&&n?.segmentation.gtAvailable?(0,$.jsx)(",
+        "focus:[`education`,`viewer`,`3d`,`about`]": "focus:[`education`,`viewer`,`3d`]",
+        "focus:[`classification`,`segmentation`,`gradcam`,`results`,`education`,`about`]": "focus:[`classification`,`segmentation`,`gradcam`,`results`,`education`]",
+        "focus:[`about`,`results`,`segmentation`,`3d`,`classification`,`viewer`]": "focus:[`results`,`segmentation`,`3d`,`classification`,`viewer`]",
+        "focus:[`viewer`,`segmentation`,`3d`,`results`,`reports`,`about`]": "focus:[`viewer`,`segmentation`,`3d`,`results`,`reports`]",
+        "n?.segmentation.gtAvailable?": "Array.isArray(n?.segmentation?.models)&&n?.segmentation.gtAvailable?",
+        "n?.segmentation?.gtAvailable?": "Array.isArray(n?.segmentation?.models)&&n?.segmentation?.gtAvailable?",
+        "n?.segmentation.models.map": "(Array.isArray(n?.segmentation?.models)?n.segmentation.models:[]).map",
+        "n.segmentation.models.map": "(Array.isArray(n?.segmentation?.models)?n.segmentation.models:[]).map",
+    }
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+    seg_start = text.find("a===`seg`&&")
+    seg_end = text.find("a===`export`", seg_start) if seg_start >= 0 else -1
+    if seg_start >= 0 and seg_end >= 0:
+        safe_segment_metrics = "a===`seg`&&(0,$.jsx)(`div`,{className:`grid g2`,children:[(0,$.jsxs)(`div`,{className:`card`,children:[(0,$.jsx)(`h2`,{children:`U-Net models`}),(0,$.jsx)(`p`,{children:`Baseline U-Net — best_unet.weights.h5`}),(0,$.jsx)(`p`,{children:`Experimental U-Net — experimental_unet_dice_bce.weights.h5`}),(0,$.jsx)(`p`,{children:`Dice / IoU: inter-model approximation only; no ground-truth validation.`})]}),(0,$.jsxs)(`div`,{className:`card`,children:[(0,$.jsx)(`h2`,{children:`Live metrics — current study`}),(0,$.jsx)(`p`,{children:`Open an uploaded or synthetic study to view its model overlap values.`})]})]}),"
+        text = text[:seg_start] + safe_segment_metrics + text[seg_end:]
+    text += "\n;(()=>{const show=()=>{let p=document.querySelector('.page');if(!p)return;let old=document.getElementById('safe-seg-metrics');if(old)return;let d=document.createElement('div');d.id='safe-seg-metrics';d.className='grid g2';d.innerHTML='<section class=\"card\"><h2>U-Net models</h2><p><b>Baseline U-Net</b><br>best_unet.weights.h5</p><p><b>Experimental U-Net</b><br>experimental_unet_dice_bce.weights.h5</p></section><section class=\"card\"><h2>Prototype metrics</h2><p><b>Dice / IoU:</b> Inter-model approximation only.</p><p>No ground-truth validation is available for uploaded PNG/JPG scans.</p></section>';p.appendChild(d)};const bind=()=>document.querySelectorAll('button').forEach(b=>{if(b.textContent?.includes('Segmentation metrics')){b.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();show()},true)}});bind();new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true})})();\n"
+    return Response(text, mimetype="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "8000")))
